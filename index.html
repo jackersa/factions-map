@@ -288,7 +288,8 @@ async function pollHosted() {
   }
   try {
     const m = await (await fetch('map.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    if (M && m.made && m.made !== M.made) { location.reload(); return; }
+    // Once per new map, so a stale copy somewhere can never make the page reload over and over.
+    if (M && m.made && m.made !== M.made && sessionStorage.getItem('mapReload') !== m.made) { sessionStorage.setItem('mapReload', m.made); location.reload(); return; }
   } catch { /* keep the map we have */ }
   setTimeout(pollHosted, 60000);
 }
