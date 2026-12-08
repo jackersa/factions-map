@@ -329,7 +329,7 @@ new ResizeObserver(redraw).observe(box);
   try {
     await stage('Reading the world…', 15);
     const inline = $('map-data').textContent.trim();
-    M = inline ? JSON.parse(inline) : await (await fetch('map.json')).json();
+    M = inline ? JSON.parse(inline) : await (await fetch(HOSTED ? 'map.json?t=' + Date.now() : 'map.json', { cache: 'no-store' })).json(); // the newest (the same one the page checks for updates)
     await stage('Unpacking blocks…', 45);
     [cells, heights] = await Promise.all([unpack(M.cells, Uint16Array), unpack(M.heights, Uint8Array)]);
     await stage('Drawing the map…', 75);
