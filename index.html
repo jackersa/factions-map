@@ -166,7 +166,7 @@ function placeOf(p, now) {
 }
 
 function draw() {
-  if (!M) return;
+  if (!M || !base) return; // the map is still being drawn
   const now = performance.now(), dpr = devicePixelRatio || 1, r = box.getBoundingClientRect();
   if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   let moving = false;
