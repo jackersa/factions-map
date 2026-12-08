@@ -114,6 +114,10 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const LIVE_URL = location.protocol.startsWith('http') && location.port === '8787' ? '/players.json' : 'http://localhost:8787/players.json';
 // On the public website (GitHub Pages): the hosting game uploads the map and who's online every few minutes.
 const HOSTED = location.protocol === 'https:' && !/^(localhost|127.0.0.1)$/.test(location.hostname);
+// The 24/7 world server (a VPS): who's online every second, and the map remade from its save every 30 seconds.
+const LIVE_SERVER = 'https://5-222-70-213.sslip.io';
+const parseTime = t => Date.parse(String(t).replace(' UTC', 'Z').replace(' ', 'T'));
+let nextMapCheck = 0;
 let M, cells, heights, base, view = { x: 0, z: 0, s: 2 }, hover = null;
 let order = [], shown = 0, waiting = new Set(), glow = 0;
 // Players: name -> { name, from:[x,z,yaw], to:[x,z,yaw], t0, editor, you, y }; drawn eased between updates.
@@ -273,11 +277,21 @@ async function poll() {
   }
 }
 
-// The website: players from the last upload (players.json next to the page); a newer map reloads the page.
+// The website: live from the world server every second; if it can't be reached, the last upload next to the page.
 async function pollHosted() {
+  if (Date.now() >= nextMapCheck) { nextMapCheck = Date.now() + 30000; refreshMap(); }
+  try {
+    const d = await (await fetch(LIVE_SERVER + '/players.json', { cache: 'no-store', signal: AbortSignal.timeout(3000) })).json();
+    const list = d.players || [];
+    if (!live) setStatus(true, 'Live');
+    $('psub').textContent = list.length ? 'Live from the world server. Click a player to follow them.' : 'The world server is up. Nobody is playing right now.';
+    setPlayers(list);
+    setTimeout(pollHosted, 1000);
+    return;
+  } catch { /* the server is down: fall back to the uploaded copy */ }
   try {
     const d = await (await fetch('players.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    const fresh = d.time && Date.now() - Date.parse(d.time) < 20 * 60 * 1000;
+    const fresh = d.time && Date.now() - parseTime(d.time) < 20 * 60 * 1000;
     setStatus(!!fresh && (d.players || []).length > 0, fresh ? 'Online' : 'Offline');
     $('psub').textContent = fresh ? `Who was in the world at ${new Date(d.time).toLocaleTimeString()} (updates every few minutes while the world is hosted). Click a player to follow them.` : 'Nobody is hosting the world right now.';
     setPlayers(fresh ? d.players || [] : []);
@@ -286,12 +300,28 @@ async function pollHosted() {
     $('psub').textContent = 'Nobody is hosting the world right now.';
     setPlayers([]);
   }
+  setTimeout(pollHosted, 10000);
+}
+
+// A newer map from the world server: swapped in where you are, without reloading the page.
+async function refreshMap() {
   try {
-    const m = await (await fetch('map.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    // Once per new map, so a stale copy somewhere can never make the page reload over and over.
-    if (M && m.made && m.made !== M.made && sessionStorage.getItem('mapReload') !== m.made) { sessionStorage.setItem('mapReload', m.made); location.reload(); return; }
+    const m = await (await fetch(LIVE_SERVER + '/map.json', { cache: 'no-store', signal: AbortSignal.timeout(8000) })).json();
+    if (!M || !m.made || m.made === M.made) return;
+    const [c, h] = await Promise.all([unpack(m.cells, Uint16Array), unpack(m.heights, Uint8Array)]);
+    M = m; cells = c; heights = h;
+    buildBase();
+    order = []; const ch = M.chunks || [];
+    for (let i = 0; i < ch.length; i += 2) order.push([ch[i], ch[i + 1]]);
+    shown = order.length; waiting.clear(); glow = 0;
+    redraw();
   } catch { /* keep the map we have */ }
-  setTimeout(pollHosted, 60000);
+}
+
+// The first map: the world server's newest, else the uploaded copy next to the page.
+async function firstMap() {
+  if (HOSTED) try { return await (await fetch(LIVE_SERVER + '/map.json', { cache: 'no-store', signal: AbortSignal.timeout(5000) })).json(); } catch { }
+  return await (await fetch(HOSTED ? 'map.json?t=' + Date.now() : 'map.json', { cache: 'no-store' })).json();
 }
 
 // ---------- moving around ----------
@@ -330,7 +360,7 @@ new ResizeObserver(redraw).observe(box);
   try {
     await stage('Reading the world…', 15);
     const inline = $('map-data').textContent.trim();
-    M = inline ? JSON.parse(inline) : await (await fetch(HOSTED ? 'map.json?t=' + Date.now() : 'map.json', { cache: 'no-store' })).json(); // the newest (the same one the page checks for updates)
+    M = inline ? JSON.parse(inline) : await firstMap();
     await stage('Unpacking blocks…', 45);
     [cells, heights] = await Promise.all([unpack(M.cells, Uint16Array), unpack(M.heights, Uint8Array)]);
     await stage('Drawing the map…', 75);
