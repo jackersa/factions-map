@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factions Revival map</title>
+<meta name="claude:search" content="A dark, purple-gradient live world map for a fan-made voxel VR game, with player tracking: every player online shows on the map as an arrow facing where they look, moving as they play, and a sidebar lists who is online with their X and Z coordinates; click a player to follow them. A blocky loading screen fills in first and explored chunks light up outward from spawn. Hover anywhere for coordinates. Like a live server map or a Minecraft-style dynmap.">
+<style>
+/* VOICE: a VR game's own site: bold, dark, few words.
+   IDEA: a live server map: the world, and who is in it right now.
+   PICTURE: the world block by block with every player as a coloured arrow moving across it.
+   COLOUR and TYPE: near-black #0a0a0f, one violet-blue gradient (#667eea to #764ba2) for the brand and you, a hue per player; system sans, 800 weight headings.
+   LAYOUT: top bar, short heading, then the map filling the width with the players sidebar on the right (below it on phones), footer. */
+:root{color-scheme:dark;--bg:#0a0a0f;--card:#13131c;--card2:#1a1a26;--ink:#f4f4f8;--soft:#a3a3b8;--line:#262636;--a:#667eea;--b:#764ba2;--grad:linear-gradient(135deg,var(--a),var(--b));--live:#3ddc84;--sheet:#07070b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:14px max(3vw,16px);background:rgba(10,10,15,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:20px;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;margin-right:auto;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:0;font:700 15px/1 system-ui,sans-serif;color:#fff;background:var(--grad);cursor:pointer;white-space:nowrap;box-shadow:0 8px 24px rgba(102,126,234,.28)}
+.pill.ghost{background:transparent;border:2px solid var(--a);box-shadow:none;color:var(--ink)}
+:focus-visible{outline:3px solid #9fb0ff;outline-offset:3px}
+.status{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--soft);white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:#555;flex:none}
+.status.live{color:var(--live)}.status.live .dot{background:var(--live);box-shadow:0 0 0 0 rgba(61,220,132,.6);animation:ping 1.6s infinite}
+@keyframes ping{70%{box-shadow:0 0 0 9px rgba(61,220,132,0)}100%{box-shadow:0 0 0 0 rgba(61,220,132,0)}}
+.head{padding:28px max(3vw,16px) 18px;max-width:1600px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,5vw,56px);line-height:1;letter-spacing:-.02em;margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;padding:0 max(3vw,16px) 36px;max-width:1600px;margin:0 auto}
+.map{position:relative;min-height:max(460px,min(80vh,940px));background:var(--sheet);border:1px solid var(--line);border-radius:22px;overflow:hidden;touch-action:none;cursor:grab;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.map.drag{cursor:grabbing}
+.map canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.glass{background:rgba(12,12,20,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.08);color:var(--ink)}
+.chip{position:absolute;left:14px;top:14px;border-radius:14px;padding:8px 14px;pointer-events:none;font-weight:800;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.follow{position:absolute;left:50%;top:14px;transform:translateX(-50%);border-radius:999px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px;white-space:nowrap}
+.follow button{font:700 13px/1 system-ui,sans-serif;min-height:32px;padding:0 12px;border-radius:999px;border:0;background:rgba(255,255,255,.12);color:var(--ink);cursor:pointer}
+.zoom{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px}
+.zoom button{font:700 20px/1 system-ui,sans-serif;width:46px;height:46px;border-radius:50%;cursor:pointer}
+.north{position:absolute;left:14px;bottom:14px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:800 13px/1 system-ui,sans-serif;pointer-events:none}
+aside{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;align-self:start;position:sticky;top:90px;max-height:calc(100vh - 110px);overflow:auto}
+h2{font-weight:800;font-size:20px;margin:0;display:flex;align-items:baseline;gap:10px}
+h2 span{font-size:15px;color:var(--soft);font-weight:700}
+.sub{margin:0;color:var(--soft);font-size:14px}
+.plist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.plist button{width:100%;display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;text-align:left;font:inherit;color:var(--ink);background:var(--card2);border:1px solid transparent;border-radius:14px;padding:10px 14px;cursor:pointer}
+.plist button:hover{border-color:var(--line)}
+.plist button[aria-pressed=true]{border-color:var(--a);box-shadow:0 0 0 1px var(--a)}
+.plist .sw{grid-row:span 2;width:14px;height:14px;border-radius:50%}
+.plist b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist small{color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;margin-left:6px;background:rgba(102,126,234,.2);color:#c3cbff;vertical-align:2px}
+.empty{color:var(--soft);font-size:14px;margin:0;padding:12px 14px;background:var(--card2);border-radius:14px}
+footer{border-top:1px solid var(--line);padding:24px max(3vw,16px) 36px;color:var(--soft);font-size:14px;display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between;max-width:1600px;margin:0 auto}
+footer .logo{font-size:16px;margin:0}
+/* Loading screen */
+#loader{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;transition:opacity .6s,visibility .6s}
+#loader.done{opacity:0;visibility:hidden}
+.ld{display:grid;justify-items:center;gap:22px;text-align:center;padding:24px}
+.ld .logo{font-size:clamp(26px,5vw,44px);margin:0}
+.blocks{display:grid;grid-template-columns:repeat(7,22px);gap:5px}
+.blocks i{width:22px;height:22px;border-radius:5px;background:var(--card2);animation:fill 2.2s infinite both}
+@keyframes fill{0%,8%{background:var(--card2);transform:scale(.85)}22%,62%{background:var(--c);transform:scale(1)}80%,100%{background:var(--card2);transform:scale(.85)}}
+.ld p{margin:0;color:var(--soft);font-weight:600;min-height:1.5em}
+.bar{width:min(320px,70vw);height:6px;border-radius:999px;background:var(--card2);overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:var(--grad);transition:width .4s}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}.map{min-height:max(380px,64vh)}aside{position:static;max-height:none}}
+@media(max-width:560px){nav .pill{display:none}}
+@media(prefers-reduced-motion:reduce){.blocks i{animation:none;background:var(--c)}.status.live .dot{animation:none}#loader{transition:none}}
+</style>
+</head>
+<body>
+<div id="loader" role="status" aria-live="polite">
+  <div class="ld">
+    <p class="logo grad">Factions Revival</p>
+    <div class="blocks" id="blocks" aria-hidden="true"></div>
+    <div class="bar"><span id="bar"></span></div>
+    <p id="stage">Reading the world…</p>
+  </div>
+</div>
+<nav>
+  <span class="logo grad">Factions Revival</span>
+  <span class="status" id="status"><span class="dot"></span><span id="statusText">Connecting…</span></span>
+</nav>
+<div class="head"><h1>World <span class="grad">map</span></h1></div>
+<main>
+  <section class="map" id="map" aria-label="World map: drag to move, scroll or pinch to zoom">
+    <canvas id="cv"></canvas>
+    <div class="chip glass" id="chip" hidden></div>
+    <div class="follow glass" id="follow" hidden><span id="followName"></span><button id="unfollow" type="button">Stop following</button></div>
+    <div class="north glass" title="North is +Z">N ↑</div>
+    <div class="zoom">
+      <button class="glass" id="zin" aria-label="Zoom in">+</button>
+      <button class="glass" id="zout" aria-label="Zoom out">−</button>
+    </div>
+  </section>
+  <aside aria-labelledby="ptitle">
+    <h2 id="ptitle">Players online <span id="pcount">0</span></h2>
+    <p class="sub" id="psub"></p>
+    <ul class="plist" id="plist"></ul>
+  </aside>
+</main>
+<footer>
+  <span class="logo grad">Factions Revival</span>
+  <span>A fan-made revival. Not affiliated with or endorsed by the makers of Factions VR.</span>
+</footer>
+<script id="map-data" type="application/json"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), box = $('map');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The game serves this page and the feed together at http://localhost:8787/ (PlayerTracker).
+const LIVE_URL = location.protocol.startsWith('http') && location.port === '8787' ? '/players.json' : 'http://localhost:8787/players.json';
+// On the public website (GitHub Pages): the hosting game uploads the map and who's online every few minutes.
+const HOSTED = location.protocol === 'https:' && !/^(localhost|127.0.0.1)$/.test(location.hostname);
+let M, cells, heights, base, view = { x: 0, z: 0, s: 2 }, hover = null;
+let order = [], shown = 0, waiting = new Set(), glow = 0;
+// Players: name -> { name, from:[x,z,yaw], to:[x,z,yaw], t0, editor, you, y }; drawn eased between updates.
+const players = new Map();
+let live = false, following = null;
+
+// Loading screen: a 7x7 patch of chunks filling in outward from the middle.
+{
+  const cols = ['#667eea', '#6f6ad6', '#764ba2', '#5b8f4e', '#7a6a4f', '#8a8a96'];
+  let html = '';
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++)
+    html += `<i style="--c:${cols[(r * 7 + c * 3) % cols.length]};animation-delay:${(Math.hypot(r - 3, c - 3) * 0.16).toFixed(2)}s"></i>`;
+  $('blocks').innerHTML = html;
+}
+const stage = (text, pct) => { $('stage').textContent = text; $('bar').style.width = pct + '%'; return new Promise(r => setTimeout(r, still ? 0 : 120)); };
+
+async function unpack(b64, T) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const out = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  return new T(out);
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hue = name => { let h = 0; for (const ch of name) h = (h * 31 + ch.codePointAt(0)) % 360; return h; };
+const colour = p => p.you ? '#8b7cf6' : `hsl(${hue(p.name)} 80% 62%)`;
+const facing = yaw => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(((yaw % 360) + 360) % 360 / 45) % 8];
+
+// The world as an image, one pixel per block, shaded by height against the block to the north.
+function buildBase() {
+  const W = M.width, D = M.depth, img = new ImageData(W, D);
+  for (let i = 0; i < W * D; i++) {
+    const p = M.palette[cells[i]], o = i * 4;
+    if (!cells[i]) { img.data[o + 3] = 0; continue; }
+    const n = i >= W ? heights[i - W] : heights[i];
+    const k = (heights[i] > n ? 1.18 : heights[i] < n ? 0.78 : 1) * (0.86 + heights[i] / 640);
+    img.data[o] = Math.min(255, p.rgb[0] * k); img.data[o + 1] = Math.min(255, p.rgb[1] * k); img.data[o + 2] = Math.min(255, p.rgb[2] * k); img.data[o + 3] = 255;
+  }
+  base = document.createElement('canvas'); base.width = W; base.height = D;
+  base.getContext('2d').putImageData(img, 0, 0);
+}
+
+// view.x / view.z: world coordinates at the centre of the map; view.s: screen pixels per block.
+function toScreen(x, z) { return [(x - view.x) * view.s + cv.width / 2, (view.z - z) * view.s + cv.height / 2]; }
+function toWorld(px, py) { return [Math.floor((px - cv.width / 2) / view.s + view.x), Math.floor(view.z - (py - cv.height / 2) / view.s)]; }
+
+// Where a player is drawn right now: eased from their last position to the newest over about a second.
+function placeOf(p, now) {
+  const t = Math.min(1, (now - p.t0) / 900), e = t * (2 - t);
+  let dy = ((p.to[2] - p.from[2] + 540) % 360) - 180;
+  return [p.from[0] + (p.to[0] - p.from[0]) * e, p.from[1] + (p.to[1] - p.from[1]) * e, p.from[2] + dy * e, t < 1];
+}
+
+function draw() {
+  if (!M) return;
+  const now = performance.now(), dpr = devicePixelRatio || 1, r = box.getBoundingClientRect();
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  let moving = false;
+  if (following && players.has(following)) { const [fx, fz, , m] = placeOf(players.get(following), now); view.x = fx + .5; view.z = fz + .5; moving = m; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = false;
+  const [ox, oy] = toScreen(M.minX, M.maxZ + 1);
+  ctx.drawImage(base, ox, oy, M.width * view.s, M.depth * view.s);
+  const s = view.s, c16 = 16 * s;
+  // Explored chunks not revealed yet stay dark; the newest revealed glow for a moment.
+  ctx.fillStyle = '#07070b';
+  for (let i = shown; i < order.length; i++) { const [px, py] = toScreen(order[i][0] * 16, order[i][1] * 16 + 16); ctx.fillRect(px - .5, py - .5, c16 + 1, c16 + 1); }
+  if (shown < order.length || glow > 0) for (let i = Math.max(0, shown - 6); i < shown; i++) {
+    const a = (1 - (shown - i) / 7) * (shown < order.length ? 1 : glow), [px, py] = toScreen(order[i][0] * 16, order[i][1] * 16 + 16);
+    ctx.fillStyle = `rgba(118,105,230,${(a * .45).toFixed(3)})`; ctx.fillRect(px, py, c16, c16);
+  }
+  // Players: an arrow pointing where they look, with their name.
+  ctx.font = `700 ${13 * dpr}px system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  const list = [...players.values()].sort((a, b) => (a.you - b.you) || (a.name === following) - (b.name === following));
+  for (const p of list) {
+    const [x, z, yaw, m] = placeOf(p, now); moving ||= m;
+    const [px, py] = toScreen(x + .5, z + .5), R = 10 * dpr, a = yaw * Math.PI / 180;
+    const dir = (ang, len) => [px + Math.sin(a + ang) * len, py - Math.cos(a + ang) * len];
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(px, py, R * 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(...dir(0, R * 1.35)); ctx.lineTo(...dir(2.45, R)); ctx.lineTo(...dir(Math.PI, R * .35)); ctx.lineTo(...dir(-2.45, R)); ctx.closePath();
+    ctx.fillStyle = colour(p); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.lineJoin = 'round'; ctx.fill(); ctx.stroke();
+    const label = p.name, w = ctx.measureText(label).width + 14 * dpr, ly = py - R * 1.7;
+    ctx.fillStyle = 'rgba(12,12,20,.85)'; ctx.beginPath(); ctx.roundRect(px - w / 2, ly - 20 * dpr, w, 20 * dpr, 10 * dpr); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, px, ly - 3 * dpr);
+  }
+  if (hover) { const [px, py] = toScreen(hover[0], hover[1] + 1); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2; ctx.strokeRect(px - 1, py - 1, Math.max(s, 4) + 2, Math.max(s, 4) + 2); }
+  if (moving || glow > 0) redraw();
+}
+let queued = false;
+const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; draw(); }); } };
+
+// Explored chunks light up one after another, nearest spawn first.
+function reveal() {
+  if (!order.length) return;
+  if (still) { shown = order.length; waiting.clear(); redraw(); return; }
+  const per = Math.max(1, order.length / 120), t0 = performance.now();
+  const step = now => {
+    const want = Math.min(order.length, Math.floor((now - t0) / 16 * per) + 1);
+    while (shown < want) { waiting.delete(order[shown][0] + ',' + order[shown][1]); shown++; }
+    redraw();
+    if (shown < order.length) requestAnimationFrame(step);
+    else { glow = 1; const g0 = performance.now(); const fade = n => { glow = Math.max(0, 1 - (n - g0) / 700); redraw(); if (glow > 0) requestAnimationFrame(fade); }; requestAnimationFrame(fade); }
+  };
+  requestAnimationFrame(step);
+}
+
+// ---------- player tracking ----------
+function setPlayers(list) {
+  const now = performance.now(), seen = new Set();
+  for (const q of list) {
+    seen.add(q.name);
+    const p = players.get(q.name), to = [q.x, q.z, q.yaw || 0];
+    if (p) { const [x, z, yaw] = placeOf(p, now); Object.assign(p, { from: [x, z, yaw], to, t0: now, y: q.y, editor: q.editor, you: q.you }); }
+    else players.set(q.name, { name: q.name, from: to, to, t0: now, y: q.y, editor: q.editor, you: q.you });
+  }
+  for (const k of [...players.keys()]) if (!seen.has(k)) players.delete(k);
+  if (following && !players.has(following)) setFollow(null);
+  sidebar(); redraw();
+}
+function sidebar() {
+  const list = [...players.values()].sort((a, b) => (b.you - a.you) || a.name.localeCompare(b.name));
+  $('pcount').textContent = list.length;
+  $('plist').innerHTML = list.length ? list.map(p => `<li><button type="button" data-name="${esc(p.name)}" aria-pressed="${p.name === following}">
+      <span class="sw" style="background:${colour(p)}"></span><b>${esc(p.name)}${p.you ? '<span class="tag">You</span>' : ''}${p.editor ? '<span class="tag">Editor</span>' : ''}</b>
+      <small>X ${p.to[0]} · Z ${p.to[1]} · facing ${facing(p.to[2])}</small></button></li>`).join('')
+    : `<li class="empty">Nobody is online${live ? ' right now' : ' in this snapshot'}.${M && M.you ? ` You were last at X ${M.you.x}, Z ${M.you.z}.` : ''}</li>`;
+}
+$('plist').onclick = e => { const b = e.target.closest('button[data-name]'); if (b) setFollow(following === b.dataset.name ? null : b.dataset.name); };
+function setFollow(name) {
+  following = name;
+  $('follow').hidden = !name; $('followName').textContent = name ? `Following ${name}` : '';
+  if (name && view.s < 4) view.s = 6;
+  for (const b of $('plist').querySelectorAll('button[data-name]')) b.setAttribute('aria-pressed', b.dataset.name === name);
+  redraw();
+}
+$('unfollow').onclick = () => setFollow(null);
+function setStatus(isLive, text) {
+  live = isLive; $('status').classList.toggle('live', isLive); $('statusText').textContent = text;
+}
+// Live from the game on this computer (PlayerTracker), else the snapshot baked into the map.
+async function poll() {
+  if (HOSTED) return pollHosted();
+  try {
+    const r = await fetch(LIVE_URL, { cache: 'no-store', signal: AbortSignal.timeout(1500) });
+    const d = await r.json();
+    if (!live) setStatus(true, 'Live');
+    $('psub').textContent = 'Live from the game on this computer. Click a player to follow them.';
+    setPlayers(d.players || []);
+    setTimeout(poll, 1000);
+  } catch {
+    if (live || $('statusText').textContent === 'Connecting…') {
+      const snap = M && M.players;
+      setStatus(false, snap ? 'Snapshot' : 'Offline');
+      $('psub').textContent = snap ? `Snapshot from ${snap.time}. Start the game on this computer to see players move live.` : 'Start the game on this computer to see players live.';
+      setPlayers(snap ? snap.players || [] : []);
+    }
+    setTimeout(poll, 3000);
+  }
+}
+
+// The website: players from the last upload (players.json next to the page); a newer map reloads the page.
+async function pollHosted() {
+  try {
+    const d = await (await fetch('players.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    const fresh = d.time && Date.now() - Date.parse(d.time) < 20 * 60 * 1000;
+    setStatus(!!fresh && (d.players || []).length > 0, fresh ? 'Online' : 'Offline');
+    $('psub').textContent = fresh ? `Who was in the world at ${new Date(d.time).toLocaleTimeString()} (updates every few minutes while the world is hosted). Click a player to follow them.` : 'Nobody is hosting the world right now.';
+    setPlayers(fresh ? d.players || [] : []);
+  } catch {
+    setStatus(false, 'Offline');
+    $('psub').textContent = 'Nobody is hosting the world right now.';
+    setPlayers([]);
+  }
+  try {
+    const m = await (await fetch('map.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    if (M && m.made && m.made !== M.made) { location.reload(); return; }
+  } catch { /* keep the map we have */ }
+  setTimeout(pollHosted, 60000);
+}
+
+// ---------- moving around ----------
+const coords = (x, z) => `X ${x}   Z ${z}`;
+function zoomAt(f, px, py) {
+  if (following) { px = cv.width / 2; py = cv.height / 2; }
+  const [wx, wz] = [(px - cv.width / 2) / view.s + view.x, view.z - (py - cv.height / 2) / view.s];
+  view.s = Math.min(48, Math.max(0.25, view.s * f));
+  view.x = wx - (px - cv.width / 2) / view.s; view.z = wz + (py - cv.height / 2) / view.s;
+  redraw();
+}
+function centre(x, z, s) { view.x = x + .5; view.z = z + .5; if (s) view.s = s; redraw(); }
+const pts = new Map();
+let pinch = 0;
+box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]); box.classList.add('drag'); });
+box.addEventListener('pointermove', e => {
+  const d = devicePixelRatio || 1;
+  if (pts.has(e.pointerId)) {
+    const [lx, ly] = pts.get(e.pointerId);
+    if (pts.size === 1 && (e.offsetX !== lx || e.offsetY !== ly)) { if (following) setFollow(null); view.x -= (e.offsetX - lx) * d / view.s; view.z += (e.offsetY - ly) * d / view.s; }
+    pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomAt(dist / pinch, (a[0] + b[0]) / 2 * d, (a[1] + b[1]) / 2 * d); pinch = dist; }
+    redraw();
+  }
+  if (e.pointerType === 'mouse') { const [x, z] = toWorld(e.offsetX * d, e.offsetY * d); hover = [x, z]; $('chip').hidden = false; $('chip').textContent = coords(x, z); redraw(); }
+});
+const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (!pts.size) box.classList.remove('drag'); };
+box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+box.addEventListener('pointerleave', () => { hover = null; $('chip').hidden = true; redraw(); });
+box.addEventListener('wheel', e => { e.preventDefault(); const d = devicePixelRatio || 1; zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.offsetX * d, e.offsetY * d); }, { passive: false });
+$('zin').onclick = () => zoomAt(1.5, cv.width / 2, cv.height / 2);
+$('zout').onclick = () => zoomAt(1 / 1.5, cv.width / 2, cv.height / 2);
+new ResizeObserver(redraw).observe(box);
+
+(async () => {
+  try {
+    await stage('Reading the world…', 15);
+    const inline = $('map-data').textContent.trim();
+    M = inline ? JSON.parse(inline) : await (await fetch('map.json')).json();
+    await stage('Unpacking blocks…', 45);
+    [cells, heights] = await Promise.all([unpack(M.cells, Uint16Array), unpack(M.heights, Uint8Array)]);
+    await stage('Drawing the map…', 75);
+    buildBase();
+    const sx = M.spawn.x >> 4, sz = M.spawn.z >> 4, ch = M.chunks || [];
+    for (let i = 0; i < ch.length; i += 2) order.push([ch[i], ch[i + 1]]);
+    order.sort((a, b) => Math.hypot(a[0] - sx, a[1] - sz) - Math.hypot(b[0] - sx, b[1] - sz));
+    waiting = new Set(order.map(c => c[0] + ',' + c[1]));
+    await stage('Finding players…', 90);
+    sidebar();
+    poll();
+    await stage('Ready', 100);
+    const fit = Math.min(box.clientWidth / M.width, box.clientHeight / M.depth) * (devicePixelRatio || 1) * 0.95;
+    centre(M.minX + M.width / 2, M.maxZ - M.depth / 2, Math.max(0.5, fit));
+    $('loader').classList.add('done');
+    setTimeout(reveal, still ? 0 : 450);
+  } catch (err) {
+    $('stage').textContent = 'The map data could not be read: ' + err.message;
+  }
+})();
+}
+</script>
+</body>
+</html>
