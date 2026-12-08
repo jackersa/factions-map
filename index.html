@@ -196,8 +196,17 @@ function draw() {
     const [px, py] = toScreen(x + .5, z + .5), R = 10 * dpr, a = yaw * Math.PI / 180;
     const dir = (ang, len) => [px + Math.sin(a + ang) * len, py - Math.cos(a + ang) * len];
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.arc(px, py, R * 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(...dir(0, R * 1.35)); ctx.lineTo(...dir(2.45, R)); ctx.lineTo(...dir(Math.PI, R * .35)); ctx.lineTo(...dir(-2.45, R)); ctx.closePath();
-    ctx.fillStyle = colour(p); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.lineJoin = 'round'; ctx.fill(); ctx.stroke();
+    if (p.face) {
+      // Their skin's face, with a little pointer outside it showing which way they look.
+      const F = R * 1.7;
+      ctx.beginPath(); ctx.moveTo(...dir(0, F * 0.95)); ctx.lineTo(...dir(0.42, F * 0.62)); ctx.lineTo(...dir(-0.42, F * 0.62)); ctx.closePath();
+      ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillRect(px - F / 2 - 2 * dpr, py - F / 2 - 2 * dpr, F + 4 * dpr, F + 4 * dpr);
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(p.face, px - F / 2, py - F / 2, F, F);
+    } else {
+      ctx.beginPath(); ctx.moveTo(...dir(0, R * 1.35)); ctx.lineTo(...dir(2.45, R)); ctx.lineTo(...dir(Math.PI, R * .35)); ctx.lineTo(...dir(-2.45, R)); ctx.closePath();
+      ctx.fillStyle = colour(p); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.lineJoin = 'round'; ctx.fill(); ctx.stroke();
+    }
     const label = p.name, w = ctx.measureText(label).width + 14 * dpr, ly = py - R * 1.7;
     ctx.fillStyle = 'rgba(12,12,20,.85)'; ctx.beginPath(); ctx.roundRect(px - w / 2, ly - 20 * dpr, w, 20 * dpr, 10 * dpr); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(label, px, ly - 3 * dpr);
@@ -224,13 +233,26 @@ function reveal() {
 }
 
 // ---------- player tracking ----------
+// A player's face (8x8 from their skin, sent as 64 "rrggbb") as a little image; cached per face.
+const faces = new Map();
+function faceOf(hex) {
+  if (!hex || hex.length !== 384) return null;
+  if (faces.has(hex)) return faces.get(hex);
+  const c = document.createElement('canvas'); c.width = c.height = 8;
+  const img = new ImageData(8, 8);
+  for (let i = 0; i < 64; i++) { const v = parseInt(hex.substr(i * 6, 6), 16); img.data.set([v >> 16, (v >> 8) & 255, v & 255, 255], i * 4); }
+  c.getContext('2d').putImageData(img, 0, 0);
+  c.url = c.toDataURL();
+  faces.set(hex, c);
+  return c;
+}
 function setPlayers(list) {
   const now = performance.now(), seen = new Set();
   for (const q of list) {
     seen.add(q.name);
     const p = players.get(q.name), to = [q.x, q.z, q.yaw || 0];
-    if (p) { const [x, z, yaw] = placeOf(p, now); Object.assign(p, { from: [x, z, yaw], to, t0: now, y: q.y, editor: q.editor, you: q.you }); }
-    else players.set(q.name, { name: q.name, from: to, to, t0: now, y: q.y, editor: q.editor, you: q.you });
+    if (p) { const [x, z, yaw] = placeOf(p, now); Object.assign(p, { from: [x, z, yaw], to, t0: now, y: q.y, editor: q.editor, you: q.you, face: faceOf(q.face) }); }
+    else players.set(q.name, { name: q.name, from: to, to, t0: now, y: q.y, editor: q.editor, you: q.you, face: faceOf(q.face) });
   }
   for (const k of [...players.keys()]) if (!seen.has(k)) players.delete(k);
   if (following && !players.has(following)) setFollow(null);
@@ -240,7 +262,7 @@ function sidebar() {
   const list = [...players.values()].sort((a, b) => (b.you - a.you) || a.name.localeCompare(b.name));
   $('pcount').textContent = list.length;
   $('plist').innerHTML = list.length ? list.map(p => `<li><button type="button" data-name="${esc(p.name)}" aria-pressed="${p.name === following}">
-      <span class="sw" style="background:${colour(p)}"></span><b>${esc(p.name)}${p.you ? '<span class="tag">You</span>' : ''}${p.editor ? '<span class="tag">Editor</span>' : ''}</b>
+      <span class="sw" style="background:${p.face ? `url(${p.face.url}) center/cover` : colour(p)};${p.face ? 'border-radius:3px;image-rendering:pixelated' : ''}"></span><b>${esc(p.name)}${p.you ? '<span class="tag">You</span>' : ''}${p.editor ? '<span class="tag">Editor</span>' : ''}</b>
       <small>X ${p.to[0]} · Z ${p.to[1]} · facing ${facing(p.to[2])}</small></button></li>`).join('')
     : `<li class="empty">Nobody is online${live ? ' right now' : ' in this snapshot'}.${M && M.you ? ` You were last at X ${M.you.x}, Z ${M.you.z}.` : ''}</li>`;
 }
@@ -279,7 +301,7 @@ async function poll() {
 
 // The website: live from the world server every second; if it can't be reached, the last upload next to the page.
 async function pollHosted() {
-  if (Date.now() >= nextMapCheck) { nextMapCheck = Date.now() + 30000; refreshMap(); }
+  if (Date.now() >= nextMapCheck) { nextMapCheck = Date.now() + 10000; refreshMap(); }
   try {
     const d = await (await fetch(LIVE_SERVER + '/players.json', { cache: 'no-store', signal: AbortSignal.timeout(3000) })).json();
     const list = d.players || [];
